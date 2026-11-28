@@ -714,7 +714,7 @@ const fmtQ=(s,q)=>{const u=uiUn(s);return num(r4(q*u.f))+' '+u.un};
 const fmtUn=(q,un)=>un==='kg'?num(r4(q*1000))+' g':un==='L'?num(r4(q*1000))+' ml':num(r4(q))+' '+un;
 function grupoTam(p){
   if(p.grupo&&String(p.grupo).trim())return String(p.grupo).trim().toLowerCase();
-  const m=String(p.nome||'').match(/^(.*?)\s*\d+([.,]\d+)?\s*(ml|l|g|kg)\b/i);
+  const m=String(p.nome||'').trim().match(/^(.*?)\s*\d+([.,]\d+)?\s*(ml|l|lt|litros?|g|kg)?\s*$/i);
   return m&&m[1].trim()?m[1].trim().toLowerCase():'';
 }
 function irmaos(p){
@@ -1211,7 +1211,7 @@ function tPar(){
 function armazCard(){
   const n=db.vendas.length,a=n?fdia(dia(db.vendas[0].ts)):'—',z=n?fdia(dia(db.vendas[n-1].ts)):'—';
   setTimeout(()=>{const e=$('#armz');if(!e||!(navigator.storage&&navigator.storage.estimate))return;navigator.storage.estimate().then(r=>{const f=x=>x>1048576?(x/1048576).toFixed(1)+' MB':Math.round(x/1024)+' KB';e.textContent='Ocupa '+f(r.usage||0)+' de ~'+f(r.quota||0)+' disponíveis.'+(persistido?' Armazenamento protegido ✔':'')}).catch(()=>{})},50);
-  return '<div class="card"><h3>Armazenamento neste iPad</h3><p>Versão do app: <b>28/11/2026 17:48</b> <button class="btn sm gray" style="margin-left:8px" onclick="atualizarApp()">Buscar atualização</button></p><p>Vendas guardadas: <b>'+n.toLocaleString('pt-BR')+'</b> ('+a+' a '+z+'). O sistema aguenta anos de histórico sem ficar lento.</p><p class="muted" id="armz">Calculando…</p></div>';
+  return '<div class="card"><h3>Armazenamento neste iPad</h3><p>Versão do app: <b>28/11/2026 18:33</b> <button class="btn sm gray" style="margin-left:8px" onclick="atualizarApp()">Buscar atualização</button></p><p>Vendas guardadas: <b>'+n.toLocaleString('pt-BR')+'</b> ('+a+' a '+z+'). O sistema aguenta anos de histórico sem ficar lento.</p><p class="muted" id="armz">Calculando…</p></div>';
 }
 async function atualizarApp(){
   if(!confirm('Buscar a versão mais nova do app? Seus dados não serão apagados.'))return;
