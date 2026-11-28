@@ -470,6 +470,8 @@ const AJ_EXATO=new Map(Object.entries({
 "th:Lucro": "Receita − custo dos ingredientes.",
 "Fechamentos de caixa": "Caixas fechados dentro do período, com esperado, contado e diferença.",
 "Negócio": "Dados básicos da loja e segurança.",
+"Tamanho": "Troque o tamanho deste copo (ex.: de 300 ml para 500 ml) sem refazer o pedido. Só aparecem produtos do mesmo grupo de tamanhos.",
+"Grupo de tamanhos (opcional)": "Produtos com o mesmo grupo viram opções de tamanho na montagem. Se deixar vazio, o sistema usa o nome: \"Açaí 300 ml\" e \"Açaí 500 ml\" ficam juntos. Copo da Felicidade e outros itens ficam de fora, a não ser que você coloque o mesmo grupo.",
 "WhatsApp da cozinha (com DDD, opcional)": "Número que recebe as comandas. Se deixar vazio, o WhatsApp abre e você escolhe o contato na hora de enviar.",
 "Aparência": "Personalize o visual: logomarca, cores principais e temas prontos. As cores valem para o modo claro e o escuro.",
 "Escolher logomarca": "Escolha uma foto ou imagem da sua marca (JPG/PNG, de preferência quadrada). Ela aparece no topo do app e no cupom.",
@@ -671,6 +673,20 @@ const uiUn=s=>!s?{f:1,un:''}:s.un==='kg'?{f:1000,un:'g'}:s.un==='L'?{f:1000,un:'
 const compQtd=(p,c)=>(p&&p.compQtd&&p.compQtd[c.id]!=null)?p.compQtd[c.id]:c.qtd;
 const fmtQ=(s,q)=>{const u=uiUn(s);return num(r4(q*u.f))+' '+u.un};
 const fmtUn=(q,un)=>un==='kg'?num(r4(q*1000))+' g':un==='L'?num(r4(q*1000))+' ml':num(r4(q))+' '+un;
+function grupoTam(p){
+  if(p.grupo&&String(p.grupo).trim())return String(p.grupo).trim().toLowerCase();
+  const m=String(p.nome||'').match(/^(.*?)\s*\d+([.,]\d+)?\s*(ml|l|g|kg)\b/i);
+  return m&&m[1].trim()?m[1].trim().toLowerCase():'';
+}
+function irmaos(p){
+  const g=grupoTam(p);if(!g||p.porPeso)return [p];
+  return db.produtos.filter(x=>x.ativo!==false&&!x.porPeso&&x.complementos&&grupoTam(x)===g).sort((a,b)=>a.preco-b.preco);
+}
+function trocaTam(id){
+  const np=db.produtos.find(x=>x.id===id);if(!np||!mont)return;
+  mont.pid=id;const ok=opcoesComp(np).map(c=>c.id);Object.keys(mont.sel).forEach(k=>{if(!ok.includes(k))delete mont.sel[k]});
+  montTela();
+}
 function opcoesComp(p){return db.complementos.filter(c=>c.ativo!==false&&insumo(c.ins)&&!((p.compOff||[]).includes(c.id)))}
 function descMont(i){
   const n=(i.cs||[]).map(id=>{const c=db.complementos.find(x=>x.id===id);return c?esc(c.nome):''}).filter(Boolean);
@@ -693,6 +709,7 @@ function montar(pid,k,kg){
 function montTela(){
   const p=db.produtos.find(x=>x.id===mont.pid),ops=opcoesComp(p);
   modal('<h3>Montar: '+esc(p.nome)+'</h3><p class="muted" style="margin:0 0 6px">'+(mont.kg?num(mont.kg*1000)+' g × '+brl(p.preco)+'/kg':brl(p.preco))+' · complementos sem custo para o cliente</p>'
+   +(!mont.kg&&irmaos(p).length>1?'<h4>Tamanho</h4><div class="cats" style="margin-bottom:6px">'+irmaos(p).map(x=>'<span class="cat'+(x.id===p.id?' on':'')+'" onclick="trocaTam(\''+x.id+'\')">'+esc(x.nome)+' · '+brl(x.preco)+'</span>').join('')+'</div>':'')
    +'<h4>Complementos</h4>'
    +(ops.length?'<p class="muted" style="margin:0 0 8px">Toque nos que o cliente pediu.</p><div class="mgrid">'+ops.map(c=>'<div class="mtile'+(mont.sel[c.id]?' on':'')+'" id="mo_'+c.id+'" onclick="montT(\''+c.id+'\')"><b>'+esc(c.nome)+'</b><br><small class="muted">'+fmtQ(insumo(c.ins),compQtd(p,c))+'</small></div>').join('')+'</div>'
      :'<p class="warn">Nenhum complemento disponível para este produto. Cadastre em <b>Complementos</b> (menu lateral) ou confira se o produto não os desmarcou.</p>')
@@ -704,7 +721,7 @@ function okMont(){
   if(!mont)return;
   const p=db.produtos.find(x=>x.id===mont.pid);
   const cs=opcoesComp(p).filter(c=>mont.sel[c.id]).map(c=>c.id),obs=(mont.obs||'').trim();
-  if(mont.k!=null&&cart[mont.k])Object.assign(cart[mont.k],{cs:cs,obs:obs});
+  if(mont.k!=null&&cart[mont.k])Object.assign(cart[mont.k],{pid:p.id,nome:p.nome,cat:p.cat,preco:p.preco,custo:custoProd(p),cs:cs,obs:obs});
   else cart.push({pid:p.id,nome:p.nome,cat:p.cat,qtd:mont.kg||1,preco:p.preco,custo:custoProd(p),peso:!!mont.kg,cs:cs,obs:obs,mont:true});
   mont=null;fechar();render();
 }
@@ -948,6 +965,7 @@ function editProd(id){
   +'<label>Custo manual (R$) — usado se não houver ficha técnica<input id="p_custo" inputmode="decimal" value="'+fin(p.custo||0)+'"></label></div>'
   +'<label class="chk"><input type="checkbox" id="p_peso" '+(p.porPeso?'checked':'')+'> Vendido por peso (preço informado é por kg)</label>'
   +'<label class="chk sw"><input type="checkbox" id="p_comp" '+(p.complementos?'checked':'')+' onchange="$(\'#compBox\').style.display=this.checked?\'block\':\'none\'"><span class="trk"></span> Complementos — abrir a montagem ao vender este produto</label>'+compBoxHTML(p)
+  +'<label>Grupo de tamanhos (opcional)<input id="p_grupo" value="'+esc(p.grupo||'')+'" placeholder="'+esc(grupoTam(p)||'Ex.: Açaí')+'"></label>'
   +'<label class="chk"><input type="checkbox" id="p_ativo" '+(p.ativo!==false?'checked':'')+'> Ativo no PDV</label>'
   +'<h4>Ficha técnica (consumo de insumos por unidade, ou por kg se for por peso)</h4><div id="recRows"></div><button class="btn sm" onclick="addRec()">+ Insumo</button>'
   +'<div class="acts"><button class="btn gray" onclick="fechar()">Cancelar</button><button class="btn" onclick="saveProd(\''+(id||'')+'\')">Salvar</button></div>',true);
@@ -959,7 +977,7 @@ function renderRec(){
 function addRec(){if(!db.insumos.length){alert('Cadastre insumos primeiro em Estoque.');return}recTmp.push({ins:db.insumos[0].id,qtd:0});renderRec()}
 function saveProd(id){
   const nome=$('#p_nome').value.trim();if(!nome){alert('Informe o nome.');return}
-  const d={nome:nome,cat:$('#p_cat').value,preco:r2(pn($('#p_preco').value)),custo:r2(pn($('#p_custo').value)),porPeso:$('#p_peso').checked,complementos:$('#p_comp').checked,compOff:lerCompBox().compOff,compQtd:lerCompBox().compQtd,ativo:$('#p_ativo').checked,receita:recTmp.filter(r=>r.qtd>0)};
+  const d={nome:nome,cat:$('#p_cat').value,preco:r2(pn($('#p_preco').value)),custo:r2(pn($('#p_custo').value)),porPeso:$('#p_peso').checked,grupo:$('#p_grupo').value.trim(),complementos:$('#p_comp').checked,compOff:lerCompBox().compOff,compQtd:lerCompBox().compQtd,ativo:$('#p_ativo').checked,receita:recTmp.filter(r=>r.qtd>0)};
   if(id)Object.assign(db.produtos.find(x=>x.id===id),d);else db.produtos.push(Object.assign({id:uid()},d));
   save();fechar();render();
 }
